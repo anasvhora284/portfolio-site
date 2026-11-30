@@ -341,7 +341,7 @@ try {
         return { n: 1, src: p.querySelector("img")?.getAttribute("src")?.slice(0, 60), w: r.width, hitsBody: dx * dx + dy * dy < f.r * f.r, inView: r.right <= innerWidth && r.left >= 0 && r.top >= 0 && r.bottom <= innerHeight };
       });
     await goTo("strong-integrity-guide");
-    check("pane: none for strong-integrity-guide", (await paneInfo()).n === 0);
+    check("pane: strong-integrity-guide shows its social preview", (await paneInfo()).n === 1);
     await goTo("input-leaf");
     const il = await paneInfo();
     check("pane: input-leaf shows its thumb", il.n === 1 && /input-leaf.*\.webp/.test(il.src ?? ""), il.src);
