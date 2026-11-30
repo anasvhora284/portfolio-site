@@ -425,6 +425,47 @@ try {
     check("phone: swipe up changes the card name", name1 !== name0, `${name0} -> ${name1}`);
     await page.waitForTimeout(1500);
     await page.screenshot({ path: `${outDir}/phone-swiped.png` });
+    // every project: the focused body sits fully inside the viewport, clear of the tagline text and the card
+    const sample = () =>
+      page.evaluate(() => {
+        const f = window.__ORRERY_DEBUG__.bodies().find((b) => b.focused);
+        const text = (q) => {
+          const el = document.querySelector(q);
+          if (!el) return null;
+          const g = document.createRange();
+          g.selectNodeContents(el);
+          return g.getBoundingClientRect();
+        };
+        const tag = text(".hero-overlay__tagline");
+        const name = text(".hero-overlay__name");
+        const card = document.querySelector(".hero-overlay__focus")?.getBoundingClientRect();
+        return { fr: window.__ORRERY_DEBUG__.frames(), f: { ...f }, top: Math.max(tag?.bottom ?? 0, name?.bottom ?? 0), card: card?.top ?? innerHeight, w: innerWidth };
+      });
+    const n = await page.evaluate(() => window.__ORRERY_DEBUG__.order.length);
+    const bad = [];
+    let prev = null;
+    for (let i = 0; i < n; i++) {
+      // settled = the focus moved on from the previous project and the body held still (while frames
+      // advanced) for 3 samples in a row; a one-frame blip after a render stall must not count
+      let a = await sample();
+      for (let k = 0, still = 0; k < 30 && still < 2; k++) {
+        await page.waitForTimeout(250);
+        const b = await sample();
+        const same =
+          Math.abs(a.f.x - b.f.x) + Math.abs(a.f.y - b.f.y) < 0.5 && a.f.slug === b.f.slug && a.f.slug !== prev && b.fr - a.fr >= 1;
+        still = same ? still + 1 : 0;
+        a = b;
+      }
+      prev = a.f.slug;
+      // the debug radius is a generous hit circle (bounding sphere * pad, incl. glow); ~0.4 of it is the visible body
+      const R = a.f.r * 0.4;
+      const ok =
+        a.f.x - R >= 8 && a.f.x + R <= a.w - 8 && a.f.y - R >= a.top && a.f.y + R <= a.card && a.f.opacity > 0.5;
+      if (!ok) await page.screenshot({ path: `${outDir}/phone-fail-${a.f.slug}.png` });
+      if (!ok) bad.push(`${a.f.slug}: x${a.f.x | 0} y${a.f.y | 0} R${R | 0} top${a.top | 0} card${a.card | 0}`);
+      await page.keyboard.press("ArrowRight");
+    }
+    check(`phone: focused body inside the safe area for all ${n} projects`, bad.length === 0, bad.join("; "));
     check("phone: no console errors", errors.length === 0, errors.join(" | "));
     await pctx.close();
   }

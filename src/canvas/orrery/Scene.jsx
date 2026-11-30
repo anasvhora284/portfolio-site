@@ -6,7 +6,7 @@ import { RINGS, clampDelta, ease, layoutBodies, snapping } from "./model.js";
 import { Lighting } from "./Lighting.jsx";
 import { Starfield } from "./Starfield.jsx";
 import { Sun } from "./Sun.jsx";
-import { Ring } from "./Rings.jsx";
+import { Ring, FRONT, FRONT_PHONE } from "./Rings.jsx";
 import { Body } from "./Bodies.jsx";
 import { Rig } from "./Rig.jsx";
 import { loadPaneImage, paneSrc } from "./paneImage.js";
@@ -240,6 +240,7 @@ export function Scene({ projects, order, onStarSelect, onFirstFrame }) {
               ring={r}
               speed={DRIFT[i]}
               motion={motion}
+              front={size.width <= 720 && size.width < size.height ? FRONT_PHONE : FRONT}
               target={focusedBody?.ring === r.key ? focusedBody.angle : null}
             >
               {bodies

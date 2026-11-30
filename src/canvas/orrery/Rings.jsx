@@ -6,6 +6,9 @@ import { clampDelta, frontRotation, snapping } from "./model.js";
 // Where the focused body comes to rest: front of the orrery, a touch to the right.
 export const FRONT = Math.PI / 2 - 0.9;
 
+// Phones: the focused body rests left of the sun instead, so the sun can sit at the right edge.
+export const FRONT_PHONE = Math.PI / 2 + 0.6;
+
 const TICKS = 180;
 
 function Ticks({ radius }) {
@@ -33,14 +36,14 @@ function Ticks({ radius }) {
 // One brass ring with ticks and a faint tinted band; children (bodies) ride along with the slow drift.
 // `target` is the focused body's angle on this ring (or null): the ring eases it to FRONT,
 // otherwise it drifts.
-export function Ring({ ring, speed, motion, target, children }) {
+export function Ring({ ring, speed, motion, target, front = FRONT, children }) {
   const group = useRef();
   const rot = useRef(0);
   useFrame((_, dt) => {
     const d = clampDelta(dt);
     if (target != null) {
       rot.current +=
-        (frontRotation(rot.current, target, FRONT) - rot.current) *
+        (frontRotation(rot.current, target, front) - rot.current) *
         (snapping() ? 1 : 1 - Math.exp(-d * 3));
     } else if (motion) {
       rot.current += speed * d;
