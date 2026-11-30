@@ -181,3 +181,54 @@ body.has-custom-cursor * {
   0%   { opacity: 0.9; width: 14px;  height: 14px;  border-width: 2px; }
   100% { opacity: 0;   width: 120px; height: 120px; border-width: 0.5px; }
 }
+
+/* ---------- warm light that follows the pointer ---------- */
+
+.cc-light {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 560px;
+  height: 560px;
+  pointer-events: none;
+  z-index: 9999;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(232, 197, 71, 0.2) 0%,
+    rgba(232, 197, 71, 0.09) 32%,
+    rgba(232, 197, 71, 0) 68%
+  );
+  mix-blend-mode: screen;
+  opacity: 0.85;
+  will-change: transform, opacity;
+  transition: opacity 300ms ease;
+}
+.cc-light.is-hover { opacity: 1; }
+.cc-light.is-text { opacity: 0.35; }
+.cc-light.is-hidden { opacity: 0; }
+
+/* Text catching the light: a gold-white radial lit through the glyphs only,
+   pinned to the viewport so it tracks --mx/--my. Off = original styles. */
+body.has-cursor-light {
+  --lit: radial-gradient(circle 190px at var(--mx, -999px) var(--my, -999px), rgba(255, 244, 200, 0.95), rgba(255, 244, 200, 0) 100%);
+}
+body.has-cursor-light .case__prose,
+body.has-cursor-light .case__row p,
+body.has-cursor-light .case__row li,
+body.has-cursor-light .about-screen__bio,
+body.has-cursor-light .about-screen__tagline,
+body.has-cursor-light .contact-screen__lede,
+body.has-cursor-light .work__name,
+body.has-cursor-light .hero-overlay__tagline {
+  background-image: var(--lit), linear-gradient(currentColor, currentColor);
+  background-attachment: fixed, scroll;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+body.has-cursor-light .hero-overlay__name-row:not(.hero-overlay__name-row--outline),
+body.has-cursor-light .work__title {
+  background-image: var(--lit), linear-gradient(180deg, #fff8ea 0%, #f0d46a 70%, #d9ae3f 105%);
+  background-attachment: fixed, scroll;
+}
