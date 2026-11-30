@@ -33,6 +33,7 @@ export function CustomCursor() {
   const ringRef = useRef(null);
   const dotRef = useRef(null);
   const pulseRef = useRef(null);
+  const lightRef = useRef(null);
 
   const [enabled, setEnabled] = useState(true);
   const [hover, setHover] = useState(false);
@@ -60,6 +61,8 @@ export function CustomCursor() {
       return undefined;
     }
     document.body.classList.add("has-custom-cursor");
+    document.body.classList.add("has-cursor-light");
+    const root = document.documentElement.style;
 
     const pos = { x: -100, y: -100, rx: -100, ry: -100, initialized: false };
 
@@ -96,10 +99,12 @@ export function CustomCursor() {
       const { h, tx } = checkHoverState(e.target);
       setHover(h);
       setText(tx);
+      start();
     };
 
     const onLeave = () => setHidden(true);
     const onEnter = () => setHidden(false);
+    const onVis = () => (document.hidden ? stop() : start());
 
     const onDown = (e) => {
       setDown(true);
@@ -124,8 +129,17 @@ export function CustomCursor() {
 
     let raf = 0;
     const frame = () => {
-      pos.rx += (pos.x - pos.rx) * 0.22;
-      pos.ry += (pos.y - pos.ry) * 0.22;
+      raf = 0;
+      const dx = pos.x - pos.rx;
+      const dy = pos.y - pos.ry;
+      pos.rx += dx * 0.22;
+      pos.ry += dy * 0.22;
+      /** Light + text-lighting vars follow the lagging point. */
+      root.setProperty("--mx", `${pos.rx.toFixed(1)}px`);
+      root.setProperty("--my", `${pos.ry.toFixed(1)}px`);
+      if (lightRef.current) {
+        lightRef.current.style.transform = `translate3d(${pos.rx}px, ${pos.ry}px, 0) translate(-50%, -50%)`;
+      }
       if (dotRef.current) {
         dotRef.current.style.transform = `translate3d(${pos.x}px, ${pos.y}px, 0) translate(-50%, -50%)`;
       }
@@ -135,17 +149,30 @@ export function CustomCursor() {
       if (pulseRef.current) {
         pulseRef.current.style.transform = `translate3d(${pos.x}px, ${pos.y}px, 0) translate(-50%, -50%)`;
       }
-      raf = requestAnimationFrame(frame);
+      /** Idle once the ring has caught up: no frames until the next move. */
+      if (Math.abs(dx) > 0.1 || Math.abs(dy) > 0.1) start();
     };
-    raf = requestAnimationFrame(frame);
+    function start() {
+      if (!raf && !document.hidden) raf = requestAnimationFrame(frame);
+    }
+    function stop() {
+      cancelAnimationFrame(raf);
+      raf = 0;
+    }
+    document.addEventListener("visibilitychange", onVis);
+    start();
 
     return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      root.removeProperty("--mx");
+      root.removeProperty("--my");
+      document.body.classList.remove("has-cursor-light");
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mousedown", onDown);
       window.removeEventListener("mouseup", onUp);
       document.removeEventListener("mouseleave", onLeave);
       document.removeEventListener("mouseenter", onEnter);
-      cancelAnimationFrame(raf);
+      stop();
       document.body.classList.remove("has-custom-cursor");
     };
   }, [enabled]);
@@ -159,6 +186,12 @@ export function CustomCursor() {
 
   return (
     <>
+      <div
+        ref={lightRef}
+        className={`cc-light ${hoverClass} ${textClass} ${hiddenClass}`}
+        aria-hidden="true"
+      />
+
       <div
         ref={ringRef}
         className={`cc-ring ${hoverClass} ${textClass} ${downClass} ${hiddenClass}`}
