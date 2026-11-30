@@ -1259,11 +1259,11 @@ export const projects = [
     name: "Aab-e-Hayat Reading Edition",
     slug: "aab-e-hayat",
     image: AabEHayatImage,
-    tagline: "An offline reading app for a 145-chapter novel.",
+    tagline: "A novel, made easy to read, for the person I love.",
     description:
-      "An installable, offline-first reading site for the Roman English/Hinglish translation of Umera Ahmed's novel Aab-e-Hayat, translated by Miss__Khan on Wattpad. The reading app and the processing pipeline are mine. The book text belongs to its authors, is shared for personal reading, and is removed on request.",
+      "A gift I built for the person I love: a calm, offline reading site for the Roman English/Hinglish translation of Umera Ahmed's novel Aab-e-Hayat, translated by Miss__Khan on Wattpad. The reading app and the processing pipeline are mine. The book text belongs to its authors, is shared for personal reading, and is removed on request.",
     body: blocksFromPlainText(
-      "Credits first. The original novel is Aab-e-Hayat by Umera Ahmed. The Roman English/Hinglish translation is by Miss__Khan on Wattpad. I built the reading app, the offline PWA and the processing pipeline.\n\nThe book text belongs to its authors. It is shared for personal reading only, not for sale or redistribution, and it will be removed on request.\n\nThe site is a static PWA with no build step. It holds 145 chapters, 882 pages and about 322k words, and a service worker precaches the whole book so it reads offline after the first visit. A Python pipeline turns the raw chapters into narration and dialogue segments with an LLM.",
+      "The person I love wanted to read Aab-e-Hayat, but it was not available to her in Roman English, Hindi or Urdu. I found a Roman English/Hinglish translation as a PDF, but it was too raw to read comfortably. First I checked with her that this was the translation she was looking for. Once she approved, I spent half a night working with AI to clean it up, polish it and publish this site for her, as a gift.\n\nI made it so she can read mindfully, without straining her eyes or her mind trying to work out who is speaking and what is narration.\n\nCredits first. The original novel is Aab-e-Hayat by Umera Ahmed. The Roman English/Hinglish translation is by Miss__Khan on Wattpad. I built the reading app, the offline PWA and the processing pipeline.\n\nThe book text belongs to its authors. It is shared for personal reading only, not for sale or redistribution, and it will be removed on request.\n\nThe site is a static PWA with no build step. It holds 145 chapters, 882 pages and about 322k words, and a service worker precaches the whole book so it reads offline after the first visit. A Python pipeline turns the raw chapters into narration and dialogue segments with an LLM.",
     ),
     caseStudy: {
       facts: [
@@ -1279,7 +1279,7 @@ export const projects = [
         { value: "≥97%", label: "text coverage check" },
       ],
       problem:
-        "The translation of Aab-e-Hayat exists as Wattpad chapters, which are awkward to read on a phone with a patchy connection. I wanted one place to read all 145 chapters offline, remember where I stopped, and tell narration from dialogue at a glance.",
+        "She wanted to read Aab-e-Hayat, but it was not available in Roman English, Hindi or Urdu in a form she could use. The translation I found was a raw PDF, hard on the eyes, with narration and dialogue run together so you had to work out who was speaking. I wanted her to read the whole story in one calm place: offline, easy on the eyes, remembering where she stopped, and with narration and dialogue clear at a glance.",
       built: [
         "A static PWA with no build step: plain HTML, CSS and JavaScript, with the whole book in one data.js file.",
         "A service worker that precaches the app and the book on install, so it works offline after the first visit.",
@@ -1315,7 +1315,7 @@ export const projects = [
         },
       ],
       outcome:
-        "The reader is live at aabehayat.anasvhora.tech, installs on a phone and reads offline. The repo is public with credits to the author and translator, a removal-on-request notice, and an MIT licence that covers the code only.",
+        "She approved the translation, and I published the site for her as a gift. It is live at aabehayat.anasvhora.tech, installs on a phone and reads offline. It was a joy to build for her. The repo is public with credits to the author and translator, a removal-on-request notice, and an MIT licence that covers the code only.",
       issues: [
         "Search is a simple substring match, with no ranking or fuzzy matching.",
         "Updates only show on the second launch because of the cache-first service worker.",
