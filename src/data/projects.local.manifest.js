@@ -11,6 +11,7 @@ import InputLeafImage from "../assets/Images/Projects/InputLeaf.webp";
 import GamingCafeImage from "../assets/Images/Projects/GamingCafe.webp";
 import PristineAuraImage from "../assets/Images/Projects/PristineAura.webp";
 import StrongIntegrityImage from "../assets/Images/Projects/StrongIntegrity.webp";
+import AabEHayatImage from "../assets/Images/Projects/AabEHayat.webp";
 import { blocksFromPlainText } from "../lib/blocksFromPlainText.js";
 
 /**
@@ -1253,6 +1254,92 @@ export const projects = [
     featured: true,
     roles: ["Odoo", "Full-stack"],
     stack: ["Odoo 19", "Python", "XML", "PostgreSQL"],
+  },
+  {
+    name: "Aab-e-Hayat Reading Edition",
+    slug: "aab-e-hayat",
+    image: AabEHayatImage,
+    tagline: "An offline reading app for a 145-chapter novel.",
+    description:
+      "An installable, offline-first reading site for the Roman English/Hinglish translation of Umera Ahmed's novel Aab-e-Hayat, translated by Miss__Khan on Wattpad. The reading app and the processing pipeline are mine. The book text belongs to its authors, is shared for personal reading, and is removed on request.",
+    body: blocksFromPlainText(
+      "Credits first. The original novel is Aab-e-Hayat by Umera Ahmed. The Roman English/Hinglish translation is by Miss__Khan on Wattpad. I built the reading app, the offline PWA and the processing pipeline.\n\nThe book text belongs to its authors. It is shared for personal reading only, not for sale or redistribution, and it will be removed on request.\n\nThe site is a static PWA with no build step. It holds 145 chapters, 882 pages and about 322k words, and a service worker precaches the whole book so it reads offline after the first visit. A Python pipeline turns the raw chapters into narration and dialogue segments with an LLM.",
+    ),
+    caseStudy: {
+      facts: [
+        { label: "Role", value: "Solo" },
+        { label: "Timeline", value: "Nov 2026" },
+        { label: "Hosting", value: "Netlify" },
+        { label: "Status", value: "Live" },
+      ],
+      metrics: [
+        { value: "145", label: "chapters" },
+        { value: "882", label: "pages" },
+        { value: "~322k", label: "words" },
+        { value: "≥97%", label: "text coverage check" },
+      ],
+      problem:
+        "The translation of Aab-e-Hayat exists as Wattpad chapters, which are awkward to read on a phone with a patchy connection. I wanted one place to read all 145 chapters offline, remember where I stopped, and tell narration from dialogue at a glance.",
+      built: [
+        "A static PWA with no build step: plain HTML, CSS and JavaScript, with the whole book in one data.js file.",
+        "A service worker that precaches the app and the book on install, so it works offline after the first visit.",
+        "Reading features: chapter list with filter, full-text search, bookmarks, resume where you left off, themes and font size.",
+        "An installable web app manifest with icons, so it can be added to a phone's home screen.",
+        "A Python pipeline that turns raw Wattpad HTML into site/data.js, with narration and dialogue segmented by an LLM through the agy CLI.",
+      ],
+      architecture:
+        "The reader is a static folder hosted on Netlify. The book is built ahead of time by the pipeline and shipped as data.js, so the site needs no server or database.",
+      architectureList: [
+        "site/ — the static PWA: index.html, styles.css, app.js, data.js, manifest and icons.",
+        "site/sw.js — precaches the whole app and book; cache-first with a background refresh, so updates show on the next launch.",
+        "pipeline/agy_pipeline.py — LLM narration/dialogue segmentation, run in parallel and cached per chapter.",
+        "pipeline/build_site_data.py — builds data.js from the caches, falling back to heuristic data for any missing chapter.",
+        "pipeline/build_data2.py — the original heuristic parser.",
+        "A jsdom smoke test in pipeline/tests.",
+      ],
+      challenges: [
+        {
+          title: "Separating narration from dialogue",
+          detail:
+            "A heuristic parser got most of it but not all. I moved to an LLM that segments each chapter, and treat its output as untrusted: it is validated for at least 97% text coverage against the raw chapter, failed chapters retry, and anything that still fails falls back to the heuristic data. Results are cached per chapter, so re-runs skip finished work.",
+        },
+        {
+          title: "Making it work offline",
+          detail:
+            "The service worker precaches the app shell and the full book on install. Responses are served from the cache and refreshed in the background, so the app opens instantly offline, at the cost that an update only appears on the next launch.",
+        },
+        {
+          title: "Searching 322k words in the browser",
+          detail:
+            "There is no server to ask. Search builds an in-memory index of the lowercased paragraphs the first time it is opened and matches against that. It is a plain substring search, which was enough at this size.",
+        },
+      ],
+      outcome:
+        "The reader is live at aabehayat.anasvhora.tech, installs on a phone and reads offline. The repo is public with credits to the author and translator, a removal-on-request notice, and an MIT licence that covers the code only.",
+      issues: [
+        "Search is a simple substring match, with no ranking or fuzzy matching.",
+        "Updates only show on the second launch because of the cache-first service worker.",
+        "The raw chapter files and caches are not in the public repo, so the pipeline cannot be re-run from it alone.",
+        "I do not own the text. It is shared for personal reading and could be taken down at the rights holders' request.",
+      ],
+      nextSteps: [
+        "Add an update prompt so a new version can be applied without a second launch.",
+        "Improve search with ranking and tolerance for Roman spelling variants.",
+      ],
+      credits: [
+        "Original novel: Aab-e-Hayat by Umera Ahmed.",
+        "Roman English/Hinglish translation: Miss__Khan (Wattpad).",
+        "Reading app, offline PWA and processing pipeline: Anas Vhora.",
+        "The book text belongs to its authors. It is shared for personal reading only and will be removed on request.",
+      ],
+    },
+    link: "https://aabehayat.anasvhora.tech",
+    repoUrl: "https://github.com/anasvhora284/aab-e-hayat",
+    year: 2026,
+    sortOrder: 15,
+    featured: false,
+    roles: ["Frontend", "Full-stack"],
+    stack: ["Vanilla JS", "PWA", "Service Worker", "Python", "Netlify"],
   },
 ];
 
