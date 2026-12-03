@@ -12,6 +12,7 @@ import GamingCafeImage from "../assets/Images/Projects/GamingCafe.webp";
 import PristineAuraImage from "../assets/Images/Projects/PristineAura.webp";
 import StrongIntegrityImage from "../assets/Images/Projects/StrongIntegrity.webp";
 import AabEHayatImage from "../assets/Images/Projects/AabEHayat.webp";
+import M3ExpressiveGnomeImage from "../assets/Images/Projects/M3ExpressiveGnome.webp";
 import { blocksFromPlainText } from "../lib/blocksFromPlainText.js";
 
 /**
@@ -1340,6 +1341,90 @@ export const projects = [
     featured: false,
     roles: ["Frontend", "Full-stack"],
     stack: ["Vanilla JS", "PWA", "Service Worker", "Python", "Netlify"],
+  },
+  {
+    name: "M3 Expressive for GNOME",
+    slug: "m3-expressive-gnome",
+    tagline: "Material 3 Expressive for the whole GNOME desktop.",
+    description:
+      "A GNOME Shell extension that gives the desktop the Material 3 Expressive look: colours taken from your wallpaper, expressive shapes, a heavy clock, spring motion and matching GTK apps. One extension, no sudo, and it steps aside cleanly when you turn it off.",
+    body: blocksFromPlainText(
+      "Material You colours from your wallpaper, a Quick Settings panel with a big expressive clock, spring motion, and GTK apps that match.\n\nOne extension, installed per user with no sudo. Turning it off restores the desktop you had before.",
+    ),
+    image: M3ExpressiveGnomeImage,
+    caseStudy: {
+      facts: [
+        { label: "Role", value: "Solo" },
+        { label: "Timeline", value: "Dec 2026" },
+        { label: "Stack", value: "GJS, GNOME Shell, GTK4, CSS" },
+        { label: "Status", value: "Open source · GPL-3.0" },
+      ],
+      metrics: [
+        { value: "7", label: "Material You scheme styles" },
+        { value: "8", label: "app icon shapes" },
+        { value: "0", label: "sudo needed to install" },
+      ],
+      problem:
+        "Material 3 Expressive, the Android 16 design language, is a clear step up from the default GNOME look, but none of it reaches the desktop. I wanted the whole shell and the GTK apps to feel like one system, and to keep the colours in step with the wallpaper.",
+      built: [
+        "Material You colours: a source colour is taken from the wallpaper, or picked by hand, and turned into a full M3 scheme with Google's material-color-utilities. Seven styles, light and dark, following GNOME's style setting.",
+        "The Shell in M3 Expressive: a see-through top bar with pill chips, a heavy clock in Google Sans Flex, Quick Settings with pill tiles, split buttons and a thick slider, plus calendar, menus, notifications, pop-ups, overview, dialogs and a grouped system-tray pill.",
+        "Spring motion for menus, Quick Settings, notifications and windows, using M3 Expressive springs. GNOME's Reduce animation turns it off.",
+        "GTK4 and libadwaita apps get the same colours and shapes: pill buttons, M3 switches and sliders, segmented list cards and rounder popovers. GTK3 apps get the colours.",
+        "Shapes and settings: app-grid icons on squircle, circle, rounded, square or cut shapes (cookie, sunny, flower, clover), Quick Settings tiles that morph when toggled, an adjustable slider thickness and an icon theme picker.",
+      ],
+      architecture:
+        "A GNOME Shell extension written in GJS, with a stylesheet template that is rendered with the current scheme. The GTK colours are written into a marked block at the end of the user's gtk.css files, and the original file is backed up once.",
+      architectureList: [
+        "extension/extension.js — enables and disables the modules, and restores everything on disable.",
+        "extension/lib/color.js — wallpaper to source colour to M3 scheme, using the vendored material-color-utilities.",
+        "extension/lib/shellTheme.js and stylesheet.tmpl.css — the Shell CSS, rendered with the scheme.",
+        "extension/lib/gtkTheme.js — the managed gtk.css block for GTK3 and GTK4, with the backup.",
+        "extension/lib/motion.js and spring.js — the M3 Expressive springs applied to Shell transitions.",
+        "tests/ — gjs unit tests for the colour engine, the gtk.css block and the springs, plus a nested-Shell harness for screenshots.",
+      ],
+      challenges: [
+        {
+          title: "Leaving the desktop as it was",
+          detail:
+            "Every change is reversible. GTK colours sit in a clearly marked block that is removed on disable, the original gtk.css is backed up once, and the Shell theme is unloaded, which brings back the user's own theme underneath.",
+        },
+        {
+          title: "Testing a desktop without breaking mine",
+          detail:
+            "A nested GNOME Shell runs on a virtual display with its own D-Bus session and settings. The test harness checks that the real settings were not touched, and it also takes the screenshots used in the README.",
+        },
+        {
+          title: "GTK rejects some CSS",
+          detail:
+            "GTK4 refuses modern colour functions such as color-mix, which made the segmented list hover states fail silently. The fix uses plain rgba overlays that every GTK version accepts.",
+        },
+      ],
+      outcome:
+        "A public, GPL-3.0 extension with a README, a component kit and install and uninstall scripts. It is built and tested on GNOME 46 on Ubuntu 24.04. Other GNOME versions are declared but still waiting for reports.",
+      issues: [
+        "Only tested on GNOME 46 (Ubuntu 24.04) so far; GNOME 45, 47 and 48 are declared but untested.",
+        "Another extension that restyles the same part, such as a different Quick Settings theme, can clash. The fix is to switch that part off in the settings.",
+        "Looks depend on the Google Sans Flex font, which the installer downloads at install time.",
+      ],
+      nextSteps: [
+        "Test on GNOME 45, 47 and 48, and collect reports from other setups.",
+        "Publish a sample site with the same look, so the design can be seen without installing anything.",
+      ],
+      credits: [
+        "material-color-utilities by Google, Apache-2.0, vendored in the extension.",
+        "Google Sans Flex, SIL Open Font License 1.1, downloaded at install.",
+        "Screenshot wallpaper: Fuji san by amaral, from Ubuntu's wallpaper collection.",
+        "Built and written by Anas Vhora. Licensed GPL-3.0-or-later.",
+      ],
+    },
+    link: "https://github.com/anasvhora284/m3-expressive-gnome",
+    repoUrl: "https://github.com/anasvhora284/m3-expressive-gnome",
+    year: 2026,
+    sortOrder: 16,
+    featured: false,
+    roles: ["Frontend"],
+    stack: ["GJS", "GNOME Shell", "GTK4", "CSS", "Material 3"],
   },
 ];
 
