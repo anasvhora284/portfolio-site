@@ -373,7 +373,7 @@ export default function UniverseShell() {
       return {
         title: `${activeProject.name} · ${siteName}`,
         description: desc,
-        url: `${baseUrl}/work/${activeProject.slug}`,
+        url: `${baseUrl}/work/${activeProject.slug}/`,
         image: ogImage,
         type: "article",
       };
@@ -383,7 +383,7 @@ export default function UniverseShell() {
         title: `Work · ${siteName}`,
         description:
           "Every project by Anas Vhora — Android tools, Odoo apps, web products and hardware builds.",
-        url: `${baseUrl}/work`,
+        url: `${baseUrl}/work/`,
         image: ogImage,
         type: "website",
       };
@@ -393,7 +393,7 @@ export default function UniverseShell() {
         title: `About · ${siteName}`,
         description:
           "About Anas Vhora — background, experience timeline, and the stack he works in.",
-        url: `${baseUrl}/about`,
+        url: `${baseUrl}/about/`,
         image: ogImage,
         type: "profile",
       };
@@ -403,7 +403,7 @@ export default function UniverseShell() {
         title: `Contact · ${siteName}`,
         description:
           "Email, profiles and a direct message form to reach Anas Vhora.",
-        url: `${baseUrl}/contact`,
+        url: `${baseUrl}/contact/`,
         image: ogImage,
         type: "website",
       };

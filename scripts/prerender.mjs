@@ -38,7 +38,7 @@ function ogFor(slug) {
 }
 
 function render({ path, title, description, image, type = "website" }) {
-  const url = `${base}${path}`;
+  const url = path === "/" ? `${base}/` : `${base}${path}/`;
   const t = esc(title);
   const d = esc(description);
   const set = (html, re, value) => {
