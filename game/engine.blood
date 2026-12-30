@@ -1,0 +1,744 @@
+namespace slingshot.root
+
+// The whole simulation. Rules and tuning: README.md. JS reads the f32 arrays at
+// the front of Game (offsets from g_layout) and never writes anything but the event count.
+
+const DT: f32 = 0.008333334
+const TAU: f32 = 6.2831855
+
+const BODIES: u64 = 32
+const DUSTS: u64 = 40
+const COMETS: u64 = 3
+const PARTS: u64 = 256
+const AIM: u64 = 48
+const EVENTS: u64 = 64
+const HUD: u64 = 32
+
+const BODY: u64 = 5
+const DUST: u64 = 3
+const COMET: u64 = 5
+const PART: u64 = 5
+const EVENT: u64 = 5
+
+const RADII: [f32; 4] = [4.6, 7.0, 9.4, 11.8]
+const DRIFT: [f32; 4] = [0.1, -0.075, 0.06, -0.045]
+const GAPS: [f32; 5] = [2.9, 5.8, 8.2, 10.6, 13.0]
+const WORLD_R: f32 = 0.42
+const ORBIT_R: f32 = 0.92
+const CAPTURE_R: f32 = 1.12
+const EDGE_R: f32 = 16.5
+const SUN_R: f32 = 1.25
+const SPEED: f32 = 5.2
+// The orbit turns slower than the launch so there is time to aim.
+const ORBIT_SPEED: f32 = 2.6
+// Aim assist: how far a launch may bend toward an unlit world, in steps of radians.
+const ASSIST_STEP: f32 = 0.035
+const ASSIST_STEPS: u64 = 6
+const MU: f32 = 9.0
+const PULSE: f32 = 3.0
+const PULSE_RANGE: f32 = 5.0
+const BEACON_R: f32 = 14.0
+const BEACON_DRIFT: f32 = 0.03
+const COMET_SPEED: f32 = 2.4
+const COMET_HIT: f32 = 0.45
+const DUST_HIT: f32 = 0.45
+// 7 s of flight, 1.1 s lost pause, in ticks
+const MAX_FLIGHT: u32 = 840
+const LOST_TICKS: u32 = 132
+
+const ORBIT: u32 = 0
+const FLY: u32 = 1
+const LOST: u32 = 2
+const DONE: u32 = 3
+
+// Outcome of a flight step; WORLD + i means caught by body i.
+const NONE: u32 = 0
+const DRIFTED: u32 = 1
+const SUNK: u32 = 2
+const HIT_COMET: u32 = 3
+const BEACON: u32 = 4
+const WORLD: u32 = 8
+
+const E_LAUNCH: u32 = 0
+const E_PULSE: u32 = 1
+const E_LIGHT: u32 = 2
+const E_VISIT: u32 = 3
+const E_SUNDIVE: u32 = 4
+const E_LONGSHOT: u32 = 5
+const E_DUST: u32 = 6
+const E_LOST: u32 = 7
+const E_RESPAWN: u32 = 8
+const E_BEACON: u32 = 9
+const E_DONE: u32 = 10
+
+const H_PHASE: u64 = 0
+const H_TIME: u64 = 1
+const H_X: u64 = 2
+const H_Z: u64 = 3
+const H_VX: u64 = 4
+const H_VZ: u64 = 5
+const H_HOST: u64 = 6
+const H_PULSE: u64 = 7
+const H_SCORE: u64 = 8
+const H_COMBO: u64 = 9
+const H_BEST: u64 = 10
+const H_LIT: u64 = 11
+const H_TOTAL: u64 = 12
+const H_LAUNCHES: u64 = 13
+const H_LOSSES: u64 = 14
+const H_DUST: u64 = 15
+const H_RING: u64 = 16
+const H_AIMCOUNT: u64 = 20
+const H_AIMTARGET: u64 = 21
+const H_BEACON: u64 = 22
+const H_BX: u64 = 23
+const H_BZ: u64 = 24
+const H_EVENTS: u64 = 25
+
+/// The part of the ship that flight and preview integrate, so they cannot disagree.
+@repr(C) @derive(Copy)
+pub struct Probe {
+    x: f32
+    z: f32
+    vx: f32
+    vz: f32
+    len: f32
+    minr: f32
+    age: u32
+    ignore: u32
+}
+
+@repr(C)
+pub struct Game {
+    // JS-visible, in this order
+    h: [f32; 32]
+    bodies: [f32; 160]
+    dust: [f32; 120]
+    comets: [f32; 15]
+    parts: [f32; 1280]
+    aim: [f32; 96]
+    events: [f32; 320]
+    // private
+    pvel: [f32; 1024]
+    bx: [f32; 32]
+    bz: [f32; 32]
+    ring: [u32; 32]
+    visits: [u32; 32]
+    ship: Probe
+    rng: u32
+    tick: u32
+    played: u32
+    n: u32
+    phase: u32
+    host: u32
+    theta: f32
+    dir: f32
+    orbit_r: f32
+    wait: u32
+    pulse: u32
+    combo: u32
+    lit: u32
+    score: u32
+    best: u32
+    launches: u32
+    losses: u32
+    motes: u32
+    beacon: u32
+    beacon_a: f32
+    cursor: u32
+    auto: u32
+    acc: f32
+}
+
+// ---------- helpers ----------
+
+@overflow(wrap)
+fn rand(mut g: Game) -> f32 {
+    let s = g.rng
+    s ^= s << 13
+    s ^= s >> 17
+    s ^= s << 5
+    g.rng = s
+    (s >> 8).to_f32() / 16777216.0
+}
+
+fn emit(mut g: Game, kind: u32, index: u32, x: f32, z: f32, value: f32) {
+    let c = g.h[H_EVENTS].to_u64()
+    if c >= EVENTS { return }
+    let o = c * EVENT
+    g.events[o] = kind.to_f32()
+    g.events[o + 1] = index.to_f32()
+    g.events[o + 2] = x
+    g.events[o + 3] = z
+    g.events[o + 4] = value
+    g.h[H_EVENTS] = (c + 1).to_f32()
+}
+
+fn burst(mut g: Game, x: f32, z: f32, hue: u32, count: u32, speed: f32) {
+    for k in 0..count {
+        let i = g.cursor.to_u64() % PARTS
+        g.cursor = (i + 1).to_u32()
+        let a = rand(mut g) * TAU
+        let v = speed * (0.3 + 0.7 * rand(mut g))
+        let o = i * PART
+        g.parts[o] = x
+        g.parts[o + 1] = 0.2
+        g.parts[o + 2] = z
+        g.parts[o + 3] = 1.0
+        g.parts[o + 4] = hue.to_f32()
+        g.pvel[i * 4] = std.f32.cos(a) * v
+        g.pvel[i * 4 + 1] = (rand(mut g) - 0.4) * speed
+        g.pvel[i * 4 + 2] = std.f32.sin(a) * v
+        g.pvel[i * 4 + 3] = 1.0 + rand(mut g) * 1.5
+    }
+}
+
+fn particles(mut g: Game) {
+    for i in 0..PARTS {
+        let o = i * PART
+        if g.parts[o + 3] > 0.0 {
+            for k in 0..3u64 {
+                g.parts[o + k] = g.parts[o + k] + g.pvel[i * 4 + k] * DT
+                g.pvel[i * 4 + k] = g.pvel[i * 4 + k] * 0.98
+            }
+            g.parts[o + 3] = std.f32.max(g.parts[o + 3] - g.pvel[i * 4 + 3] * DT, 0.0)
+        }
+    }
+}
+
+// ---------- worlds ----------
+
+/// Ring rotation at a tick, so worlds are a pure function of the clock.
+fn angle_at(ring: u64, tick: u32) -> f32 {
+    DRIFT[ring] * (tick.to_f32() * DT)
+}
+
+/// (x, z, vx, vz) of body i at a tick.
+fn world(g: Game, i: u64, tick: u32) -> (f32, f32, f32, f32) {
+    let r = g.ring[i].to_u64()
+    let (s, c) = std.f32.sin_cos(angle_at(r, tick))
+    let x = g.bx[i] * c - g.bz[i] * s
+    let z = g.bx[i] * s + g.bz[i] * c
+    (x, z, 0.0 - z * DRIFT[r], x * DRIFT[r])
+}
+
+fn beacon_at(g: Game, tick: u32) -> (f32, f32, f32, f32) {
+    let (s, c) = std.f32.sin_cos(g.beacon_a + BEACON_DRIFT * (tick.to_f32() * DT))
+    let x = c * BEACON_R
+    let z = s * BEACON_R
+    (x, z, 0.0 - z * BEACON_DRIFT, x * BEACON_DRIFT)
+}
+
+fn dist(ax: f32, az: f32, bx: f32, bz: f32) -> f32 {
+    let dx = ax - bx
+    let dz = az - bz
+    std.f32.sqrt(dx * dx + dz * dz)
+}
+
+// ---------- flight ----------
+
+/// One fixed step of free flight. Real flight, aim preview and autopilot all run this.
+fn advance(g: Game, mut p: Probe, tick: u32, comets: bool) -> u32 {
+    let r = std.f32.sqrt(p.x * p.x + p.z * p.z)
+    let soft = std.f32.max(r, 1.6)
+    let k = MU / (soft * soft) / std.f32.max(r, 0.001) * DT
+    p.vx = p.vx - p.x * k
+    p.vz = p.vz - p.z * k
+    let px = p.x
+    let pz = p.z
+    p.x = p.x + p.vx * DT
+    p.z = p.z + p.vz * DT
+    p.len = p.len + dist(p.x, p.z, px, pz)
+    p.age = p.age + 1
+    let now = std.f32.sqrt(p.x * p.x + p.z * p.z)
+    p.minr = std.f32.min(p.minr, now)
+    if now < SUN_R { return SUNK }
+    if now > EDGE_R || p.age > MAX_FLIGHT { return DRIFTED }
+    if p.ignore > 0 {
+        let (wx, wz, _, _) = world(g, (p.ignore - 1).to_u64(), tick)
+        if dist(p.x, p.z, wx, wz) > CAPTURE_R { p.ignore = 0 }
+    }
+    for i in 0..g.n.to_u64() {
+        // only worlds on a ring the probe is near can catch it
+        if std.f32.abs(now - RADII[g.ring[i].to_u64()]) < CAPTURE_R && i.to_u32() + 1 != p.ignore {
+            let (wx, wz, _, _) = world(g, i, tick)
+            if dist(p.x, p.z, wx, wz) < CAPTURE_R { return WORLD + i.to_u32() }
+        }
+    }
+    if g.beacon == 1 {
+        let (wx, wz, _, _) = beacon_at(g, tick)
+        if dist(p.x, p.z, wx, wz) < CAPTURE_R { return BEACON }
+    }
+    if comets {
+        let ahead = (tick - g.tick).to_f32() * DT
+        for i in 0..COMETS {
+            let o = i * COMET
+            if g.comets[o + 4] > 0.0 {
+                let cx = g.comets[o] + g.comets[o + 2] * ahead
+                let cz = g.comets[o + 1] + g.comets[o + 3] * ahead
+                if dist(p.x, p.z, cx, cz) < COMET_HIT { return HIT_COMET }
+            }
+        }
+    }
+    NONE
+}
+
+fn predict(g: Game, start: Probe, comets: bool) -> u32 {
+    let p = start
+    loop (t: u32 = g.tick + 1) {
+        let hit = advance(g, mut p, t, comets)
+        if hit != NONE { return hit }
+        continue(t + 1)
+    }
+}
+
+/// Ticks the preview shows: 2.4 s, shrinking to 1.4 s as worlds are lit.
+fn sight(g: Game) -> u32 {
+    (288.0 - 120.0 * g.lit.to_f32() / g.n.to_f32()).to_u32_sat()
+}
+
+/// Would this probe, within the visible preview, reach something new?
+fn scores(g: Game, start: Probe) -> bool {
+    let p = start
+    for k in 0..sight(g) {
+        let hit = advance(g, mut p, g.tick + 1 + k, false)
+        if hit == BEACON { return true }
+        if hit >= WORLD { return g.bodies[(hit - WORLD).to_u64() * BODY + 2] == 0.0 }
+        if hit != NONE { return false }
+    }
+    false
+}
+
+/// The ship as it would be if launched this instant, bent slightly toward a
+/// near miss. Preview, launch and autopilot share it, so what you see is what you get.
+fn launch_probe(g: Game) -> Probe {
+    let p = tangent_probe(g)
+    if scores(g, p) { return p }
+    for k in 0..ASSIST_STEPS * 2 {
+        let a = ASSIST_STEP * (k / 2 + 1).to_f32()
+        let (s, c) = std.f32.sin_cos(if k % 2 == 0 { a } else { 0.0 - a })
+        let q = p
+        q.vx = p.vx * c - p.vz * s
+        q.vz = p.vx * s + p.vz * c
+        if scores(g, q) { return q }
+    }
+    p
+}
+
+fn tangent_probe(g: Game) -> Probe {
+    let p = g.ship
+    p.len = 0.0
+    p.minr = std.f32.sqrt(p.x * p.x + p.z * p.z)
+    p.age = 0
+    p.ignore = g.host + 1
+    p
+}
+
+/// Push toward the nearest world in range; false if none.
+fn push(g: Game, mut p: Probe) -> bool {
+    let best = PULSE_RANGE
+    let ux = 0.0f32
+    let uz = 0.0f32
+    for i in 0..g.n.to_u64() {
+        if i.to_u32() + 1 != p.ignore {
+            let (wx, wz, _, _) = world(g, i, g.tick)
+            let d = dist(p.x, p.z, wx, wz)
+            if d < best && d > 0.001 {
+                best = d
+                ux = (wx - p.x) / d
+                uz = (wz - p.z) / d
+            }
+        }
+    }
+    if best >= PULSE_RANGE { return false }
+    p.vx = p.vx + ux * PULSE
+    p.vz = p.vz + uz * PULSE
+    true
+}
+
+fn launch(mut g: Game) {
+    g.ship = launch_probe(g)
+    g.phase = FLY
+    g.pulse = 1
+    g.launches = g.launches + 1
+    emit(mut g, E_LAUNCH, g.host, g.ship.x, g.ship.z, 0.0)
+    burst(mut g, g.ship.x, g.ship.z, 5, 10, 2.0)
+}
+
+fn pulse(mut g: Game) {
+    if g.pulse == 0 { return }
+    let p = g.ship
+    if !push(g, mut p) { return }
+    g.ship = p
+    g.pulse = 0
+    emit(mut g, E_PULSE, 0, p.x, p.z, 0.0)
+    burst(mut g, p.x, p.z, 5, 16, 3.0)
+}
+
+pub fn tap(mut g: Game) {
+    if g.phase == ORBIT { launch(mut g) } else if g.phase == FLY { pulse(mut g) }
+    sync(mut g)
+}
+
+// ---------- capture, loss ----------
+
+fn enter_orbit(mut g: Game, wx: f32, wz: f32, wvx: f32, wvz: f32) {
+    let rx = g.ship.x - wx
+    let rz = g.ship.z - wz
+    g.theta = std.f32.atan2(rz, rx)
+    g.orbit_r = std.f32.sqrt(rx * rx + rz * rz)
+    let turn = rx * (g.ship.vz - wvz) - rz * (g.ship.vx - wvx)
+    g.dir = if turn < 0.0 { -1.0 } else { 1.0 }
+    g.wait = 0
+}
+
+fn light(mut g: Game, i: u64) {
+    let o = i * BODY
+    g.bodies[o + 2] = 1.0
+    g.bodies[o + 3] = 0.0
+    g.lit = g.lit + 1
+}
+
+fn award(mut g: Game, kind: u32, index: u32, x: f32, z: f32, points: u32) {
+    g.score = g.score + points
+    emit(mut g, kind, index, x, z, points.to_f32())
+}
+
+fn capture(mut g: Game, i: u64) {
+    let (wx, wz, wvx, wvz) = world(g, i, g.tick)
+    enter_orbit(mut g, wx, wz, wvx, wvz)
+    g.phase = ORBIT
+    g.host = i.to_u32()
+    g.visits[i] = g.visits[i] + 1
+    g.pulse = 0
+    let id = i.to_u32()
+    if g.bodies[i * BODY + 2] > 0.0 {
+        emit(mut g, E_VISIT, id, wx, wz, 0.0)
+        burst(mut g, wx, wz, 5, 8, 1.5)
+        return
+    }
+    light(mut g, i)
+    award(mut g, E_LIGHT, id, wx, wz, 100 * g.combo)
+    burst(mut g, wx, wz, g.ring[i], 48, 4.0)
+    g.combo = std.num.min(g.combo + 1, 5)
+    g.best = std.num.max(g.best, g.combo)
+    if g.ship.minr < 3.2 { award(mut g, E_SUNDIVE, id, wx, wz, 50) }
+    if g.ship.len > 7.0 { award(mut g, E_LONGSHOT, id, wx, wz, 50) }
+    if g.lit == g.n { open_beacon(mut g) }
+}
+
+fn open_beacon(mut g: Game) {
+    g.beacon = 1
+    g.beacon_a = rand(mut g) * TAU
+    let (x, z, _, _) = beacon_at(g, g.tick)
+    emit(mut g, E_BEACON, 0, x, z, 0.0)
+    burst(mut g, x, z, 4, 48, 4.0)
+}
+
+fn finish(mut g: Game) {
+    let (x, z, vx, vz) = beacon_at(g, g.tick)
+    enter_orbit(mut g, x, z, vx, vz)
+    g.phase = DONE
+    g.score = g.score + 500
+    emit(mut g, E_DONE, 0, x, z, g.score.to_f32())
+    burst(mut g, x, z, 4, 128, 6.0)
+}
+
+fn lose(mut g: Game, why: u32) {
+    g.phase = LOST
+    g.wait = 0
+    g.pulse = 0
+    g.combo = 1
+    g.losses = g.losses + 1
+    emit(mut g, E_LOST, g.host, g.ship.x, g.ship.z, (why - 1).to_f32())
+    burst(mut g, g.ship.x, g.ship.z, if why == SUNK { 4 } else { 5 }, 40, 3.5)
+    g.ship.vx = 0.0
+    g.ship.vz = 0.0
+}
+
+// ---------- autopilot ----------
+
+fn autopilot(mut g: Game) {
+    if g.phase == ORBIT && g.wait > 30 && g.wait % 4 == 0 {
+        let hit = predict(g, launch_probe(g), true)
+        if hit == BEACON {
+            launch(mut g)
+        } else if hit >= WORLD {
+            let i = (hit - WORLD).to_u64()
+            // After 3 s with nothing new, hop to a lit world, least visited first.
+            let hop = g.wait > 360 && i.to_u32() != g.host && g.visits[i] <= (g.wait - 360) / 120
+            if g.bodies[i * BODY + 2] == 0.0 || hop { launch(mut g) }
+        }
+    } else if g.phase == FLY && g.pulse == 1 && g.ship.age % 6 == 0 {
+        if predict(g, g.ship, true) < BEACON {
+            let p = g.ship
+            if push(g, mut p) && predict(g, p, true) >= BEACON { pulse(mut g) }
+        }
+    }
+}
+
+// ---------- tick ----------
+
+fn spawn_comet(mut g: Game, i: u64) {
+    let o = i * COMET
+    let a = rand(mut g) * TAU
+    let b = a + 3.1415927 + (rand(mut g) - 0.5) * 1.6
+    let (sa, ca) = std.f32.sin_cos(a)
+    let (sb, cb) = std.f32.sin_cos(b)
+    let dx = cb - ca
+    let dz = sb - sa
+    let k = COMET_SPEED / std.f32.max(std.f32.sqrt(dx * dx + dz * dz), 0.001)
+    g.comets[o] = ca * EDGE_R
+    g.comets[o + 1] = sa * EDGE_R
+    g.comets[o + 2] = dx * k
+    g.comets[o + 3] = dz * k
+    g.comets[o + 4] = 1.0
+}
+
+fn comets(mut g: Game) {
+    let want: u64 = if g.lit >= 14 { 3 } else if g.lit >= 10 { 2 } else if g.lit >= 6 { 1 } else { 0 }
+    for i in 0..want {
+        let o = i * COMET
+        if g.comets[o + 4] == 0.0 {
+            spawn_comet(mut g, i)
+        } else {
+            g.comets[o] = g.comets[o] + g.comets[o + 2] * DT
+            g.comets[o + 1] = g.comets[o + 1] + g.comets[o + 3] * DT
+            if dist(g.comets[o], g.comets[o + 1], 0.0, 0.0) > EDGE_R + 0.5 { spawn_comet(mut g, i) }
+        }
+    }
+}
+
+fn gather(mut g: Game) {
+    for i in 0..DUSTS {
+        let o = i * DUST
+        if g.dust[o + 2] > 0.0 && dist(g.ship.x, g.ship.z, g.dust[o], g.dust[o + 1]) < DUST_HIT {
+            g.dust[o + 2] = 0.0
+            g.motes = g.motes + 1
+            award(mut g, E_DUST, i.to_u32(), g.dust[o], g.dust[o + 1], 10)
+            burst(mut g, g.dust[o], g.dust[o + 1], 4, 8, 1.5)
+        }
+    }
+}
+
+fn circle(mut g: Game, wx: f32, wz: f32, wvx: f32, wvz: f32) {
+    g.theta = g.theta + g.dir * (ORBIT_SPEED / ORBIT_R * DT)
+    g.orbit_r = g.orbit_r + (ORBIT_R - g.orbit_r) * 0.13
+    let (s, c) = std.f32.sin_cos(g.theta)
+    g.ship.x = wx + c * g.orbit_r
+    g.ship.z = wz + s * g.orbit_r
+    g.ship.vx = wvx - s * (g.dir * SPEED)
+    g.ship.vz = wvz + c * (g.dir * SPEED)
+}
+
+pub fn tick(mut g: Game) {
+    g.tick = g.tick + 1
+    if g.phase != DONE { g.played = g.played + 1 }
+    comets(mut g)
+    for i in 0..g.n.to_u64() {
+        if g.bodies[i * BODY + 2] > 0.0 { g.bodies[i * BODY + 3] = g.bodies[i * BODY + 3] + DT }
+    }
+    if g.phase == ORBIT {
+        g.wait = g.wait + 1
+        let (x, z, vx, vz) = world(g, g.host.to_u64(), g.tick)
+        circle(mut g, x, z, vx, vz)
+    } else if g.phase == FLY {
+        let p = g.ship
+        let hit = advance(g, mut p, g.tick, true)
+        g.ship = p
+        gather(mut g)
+        if hit == BEACON {
+            finish(mut g)
+        } else if hit >= WORLD {
+            capture(mut g, (hit - WORLD).to_u64())
+        } else if hit != NONE {
+            lose(mut g, hit)
+        } else if p.age % 3 == 0 {
+            burst(mut g, p.x, p.z, 4, 1, 0.4)
+        }
+    } else if g.phase == LOST {
+        g.wait = g.wait + 1
+        if g.wait >= LOST_TICKS {
+            g.phase = ORBIT
+            g.wait = 0
+            g.orbit_r = ORBIT_R
+            let (x, z, vx, vz) = world(g, g.host.to_u64(), g.tick)
+            circle(mut g, x, z, vx, vz)
+            emit(mut g, E_RESPAWN, g.host, x, z, 0.0)
+        }
+    } else {
+        let (x, z, vx, vz) = beacon_at(g, g.tick)
+        circle(mut g, x, z, vx, vz)
+    }
+    particles(mut g)
+    if g.auto == 1 { autopilot(mut g) }
+}
+
+// ---------- JS-visible state ----------
+
+fn preview(mut g: Game) {
+    g.h[H_AIMCOUNT] = 0.0
+    g.h[H_AIMTARGET] = -1.0
+    if g.phase != ORBIT { return }
+    let steps = sight(g)
+    let p = launch_probe(g)
+    let count: u64 = 0
+    for k in 0..steps {
+        let hit = advance(g, mut p, g.tick + 1 + k, false)
+        if (k % 7 == 6 || hit != NONE) && count < AIM {
+            g.aim[count * 2] = p.x
+            g.aim[count * 2 + 1] = p.z
+            count += 1
+        }
+        if hit != NONE {
+            if hit >= WORLD { g.h[H_AIMTARGET] = (hit - WORLD).to_f32() }
+            if hit == BEACON { g.h[H_AIMTARGET] = -2.0 }
+            break
+        }
+    }
+    g.h[H_AIMCOUNT] = count.to_f32()
+}
+
+fn sync(mut g: Game) {
+    g.h[H_PHASE] = g.phase.to_f32()
+    g.h[H_TIME] = g.played.to_f32() * DT
+    g.h[H_X] = g.ship.x
+    g.h[H_Z] = g.ship.z
+    g.h[H_VX] = g.ship.vx
+    g.h[H_VZ] = g.ship.vz
+    g.h[H_HOST] = if g.phase == ORBIT { g.host.to_f32() } else { -1.0 }
+    g.h[H_PULSE] = g.pulse.to_f32()
+    g.h[H_SCORE] = g.score.to_f32()
+    g.h[H_COMBO] = g.combo.to_f32()
+    g.h[H_BEST] = g.best.to_f32()
+    g.h[H_LIT] = g.lit.to_f32()
+    g.h[H_TOTAL] = g.n.to_f32()
+    g.h[H_LAUNCHES] = g.launches.to_f32()
+    g.h[H_LOSSES] = g.losses.to_f32()
+    g.h[H_DUST] = g.motes.to_f32()
+    for r in 0..4u64 {
+        g.h[H_RING + r] = angle_at(r, g.tick)
+    }
+    for i in 0..g.n.to_u64() {
+        let (x, z, _, _) = world(g, i, g.tick)
+        g.bodies[i * BODY] = x
+        g.bodies[i * BODY + 1] = z
+    }
+    g.h[H_BEACON] = g.beacon.to_f32()
+    let (x, z, _, _) = beacon_at(g, g.tick)
+    g.h[H_BX] = x
+    g.h[H_BZ] = z
+    preview(mut g)
+}
+
+pub fn update(mut g: Game, dt: f32) {
+    // also rejects NaN and negatives
+    if !(dt > 0.0) { return }
+    g.acc = g.acc + std.f32.min(dt, 0.1)
+    while g.acc >= DT {
+        g.acc = g.acc - DT
+        tick(mut g)
+    }
+    sync(mut g)
+}
+
+fn finite_or_zero(a: f32) -> f32 {
+    if std.f32.abs(a) < 1000.0 { a } else { 0.0 }
+}
+
+/// bodies: (ring, angle) pairs. Never traps: bad values are clamped.
+pub fn reset(mut g: Game, bodies: [f32], seed: u32) {
+    let auto = g.auto
+    for i in 0..32u64 {
+        g.h[i] = 0.0
+        g.visits[i] = 0
+        g.ring[i] = 0
+    }
+    for i in 0..160u64 { g.bodies[i] = 0.0 }
+    for i in 0..15u64 { g.comets[i] = 0.0 }
+    for i in 0..1280u64 { g.parts[i] = 0.0 }
+    for i in 0..96u64 { g.aim[i] = 0.0 }
+    for i in 0..320u64 { g.events[i] = 0.0 }
+    for i in 0..1024u64 { g.pvel[i] = 0.0 }
+    g.auto = auto
+    g.rng = if seed == 0 { 0x9e3779b9 } else { seed }
+    g.tick = 0
+    g.played = 0
+    g.acc = 0.0
+    g.cursor = 0
+    g.score = 0
+    g.combo = 1
+    g.best = 1
+    g.lit = 0
+    g.launches = 0
+    g.losses = 0
+    g.motes = 0
+    g.beacon = 0
+    g.beacon_a = 0.0
+    g.pulse = 0
+
+    let n = std.num.min(bodies.len() / 2, BODIES)
+    for i in 0..n {
+        let want = bodies[i * 2]
+        let ring: u32 = if want >= 3.0 { 3 } else if want >= 0.0 { want.to_u32_sat() } else { 0 }
+        place(mut g, i, ring, finite_or_zero(bodies[i * 2 + 1]))
+    }
+    // an empty list still needs a world to start on
+    if n == 0 { place(mut g, 0, 0, 0.0) }
+    g.n = std.num.max(n, 1).to_u32()
+
+    for i in 0..DUSTS {
+        let r = GAPS[i % 5] + (rand(mut g) - 0.5) * 0.8
+        let (s, c) = std.f32.sin_cos(rand(mut g) * TAU)
+        g.dust[i * DUST] = c * r
+        g.dust[i * DUST + 1] = s * r
+        g.dust[i * DUST + 2] = 1.0
+    }
+
+    // first world of the innermost (Web) ring
+    let start: u64 = 0
+    for i in 0..g.n.to_u64() {
+        if g.ring[i] < g.ring[start] { start = i }
+    }
+    g.host = start.to_u32()
+    let (wx, wz, wvx, wvz) = world(g, start, 0)
+    light(mut g, start)
+    g.visits[start] = 1
+    g.phase = ORBIT
+    g.theta = rand(mut g) * TAU
+    g.dir = 1.0
+    g.orbit_r = ORBIT_R
+    g.wait = 0
+    g.ship = Probe { x: 0.0, z: 0.0, vx: 0.0, vz: 0.0, len: 0.0, minr: 0.0, age: 0, ignore: 0 }
+    circle(mut g, wx, wz, wvx, wvz)
+    if g.lit == g.n { open_beacon(mut g) }
+    sync(mut g)
+}
+
+fn place(mut g: Game, i: u64, ring: u32, angle: f32) {
+    let (s, c) = std.f32.sin_cos(angle)
+    g.ring[i] = ring
+    g.bx[i] = c * RADII[ring.to_u64()]
+    g.bz[i] = s * RADII[ring.to_u64()]
+    g.bodies[i * BODY + 4] = ring.to_f32()
+}
+
+// ---------- wasm exports ----------
+
+@export("g_size") pub fn g_size() -> u32 { std.mem.size_of<Game>().to_u32() }
+
+/// Word offsets of the arrays JS reads, then the constants it mirrors (as f32 bits).
+@export("g_layout") pub fn g_layout(mut out: [u32]) {
+    let v: [u32; 16] = [
+        0, 32, 192, 312, 327, 1607, 1703,
+        std.f32.to_bits(RADII[0]), std.f32.to_bits(RADII[1]), std.f32.to_bits(RADII[2]), std.f32.to_bits(RADII[3]),
+        std.f32.to_bits(WORLD_R), std.f32.to_bits(ORBIT_R), std.f32.to_bits(CAPTURE_R), std.f32.to_bits(EDGE_R),
+        DONE,
+    ]
+    for i in 0..std.num.min(out.len(), 16u64) { out[i] = v[i] }
+}
+
+@export("g_reset") pub fn g_reset(mut g: Game, bodies: [f32], seed: u32) { reset(mut g, bodies, seed) }
+@export("g_update") pub fn g_update(mut g: Game, dt: f32) { update(mut g, dt) }
+@export("g_tap") pub fn g_tap(mut g: Game) { tap(mut g) }
+@export("g_auto") pub fn g_auto(mut g: Game, on: u32) { g.auto = if on == 0 { 0 } else { 1 } }

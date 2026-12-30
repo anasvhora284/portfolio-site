@@ -52,6 +52,16 @@ export function Ring({ ring, speed, motion, target, front = FRONT, children }) {
   });
   return (
     <group ref={group}>
+      <RingBand ring={ring} />
+      {children}
+    </group>
+  );
+}
+
+// The static geometry of a ring, shared with /play (which turns it from the game engine).
+export function RingBand({ ring }) {
+  return (
+    <>
       <mesh rotation={[Math.PI / 2, 0, 0]}>
         <torusGeometry args={[ring.radius, 0.03, 24, 256]} />
         <meshStandardMaterial
@@ -73,7 +83,6 @@ export function Ring({ ring, speed, motion, target, front = FRONT, children }) {
         />
       </mesh>
       <Ticks radius={ring.radius + 0.12} />
-      {children}
-    </group>
+    </>
   );
 }

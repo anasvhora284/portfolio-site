@@ -12,6 +12,8 @@
     "prebuild": "npm run content:pull",
     "build": "vite build",
     "postbuild": "node scripts/prerender.mjs",
+    "game:build": "cd game && PATH=\"$PATH:$HOME/.blood/bin\" blood build slingshot.root --target wasm32-unknown-unknown --emit cdylib -o ../src/play/engine.wasm",
+    "game:test": "cd game && PATH=\"$PATH:$HOME/.blood/bin\" blood test",
     "lint": "eslint . --ext js,jsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview",
     "test": "node --test \"src/**/*.test.js\""

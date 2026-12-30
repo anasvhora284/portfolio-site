@@ -69,6 +69,10 @@ export function HudChrome() {
           <span className="hud-nav__glyph" aria-hidden>☰</span>
           <span className="hud-nav__label">Work</span>
         </NavLink>
+        <NavLink className="hud-nav__link" to="/play" aria-label="Play Slingshot">
+          <span className="hud-nav__glyph" aria-hidden>▷</span>
+          <span className="hud-nav__label">Play</span>
+        </NavLink>
         <NavLink className="hud-nav__link" to="/about" aria-label="About me">
           <span className="hud-nav__glyph" aria-hidden>⬢</span>
           <span className="hud-nav__label">About</span>
