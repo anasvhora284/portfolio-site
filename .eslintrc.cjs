@@ -27,6 +27,13 @@ module.exports = {
       },
     },
     {
+      files: ['src/play/**/*.{js,jsx}'],
+      rules: {
+        'react/no-unknown-property': 'off',
+        'react/prop-types': 'off',
+      },
+    },
+    {
       files: ['src/hud/**/*.{js,jsx}', 'src/universe/**/*.{js,jsx}', 'src/audio/**/*.{js,jsx}'],
       rules: {
         'react/prop-types': 'off',

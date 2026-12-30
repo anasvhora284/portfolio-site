@@ -62,7 +62,7 @@ function render({ path, title, description, image, type = "website" }) {
       '<meta property="og:image:type" content="image/jpeg" />',
     );
   }
-  html = html.replace("</head>", `    <link rel="canonical" href="${url}" />\n  </head>`);
+  html = set(html, /<link rel="canonical" href="[^"]*" \/>/, `<link rel="canonical" href="${url}" />`);
 
   const out = join(dist, path, "index.html");
   mkdirSync(dirname(out), { recursive: true });
@@ -76,6 +76,13 @@ const routes = [
     description:
       "Every project by Anas Vhora — Android tools, Odoo apps, web products and hardware builds.",
     image: `${base}/og-image.png`,
+  },
+  {
+    path: "/play",
+    title: `Slingshot · ${siteName}`,
+    description:
+      "A small orbital game in the portfolio's orrery: sling a brass probe from world to world and light every project.",
+    image: ogFor("play"),
   },
   {
     path: "/about",

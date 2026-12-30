@@ -16,6 +16,9 @@ export function ScreenReaderNav() {
           <NavLink to="/work">All work</NavLink>
         </li>
         <li>
+          <NavLink to="/play">Play Slingshot — the orrery as a game</NavLink>
+        </li>
+        <li>
           <NavLink to="/about">About me</NavLink>
         </li>
         <li>

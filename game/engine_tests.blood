@@ -1,0 +1,93 @@
+namespace slingshot.root
+
+// JS gets its memory from blood_alloc; only tests build a Game by value.
+priv fn new_game() -> Game {
+    Game {
+        h: [0.0; 32], bodies: [0.0; 160], dust: [0.0; 120], comets: [0.0; 15], parts: [0.0; 1280],
+        aim: [0.0; 96], events: [0.0; 320], pvel: [0.0; 1024], bx: [0.0; 32], bz: [0.0; 32],
+        ring: [0; 32], visits: [0; 32],
+        ship: Probe { x: 0.0, z: 0.0, vx: 0.0, vz: 0.0, len: 0.0, minr: 0.0, age: 0, ignore: 0 },
+        rng: 1, tick: 0, played: 0, n: 0, phase: 0, host: 0, theta: 0.0, dir: 1.0, orbit_r: 0.92,
+        wait: 0, pulse: 0, combo: 1, lit: 0, score: 0, best: 1, launches: 0, losses: 0, motes: 0,
+        beacon: 0, beacon_a: 0.0, cursor: 0, auto: 0, acc: 0.0,
+    }
+}
+
+fn fresh() -> Game {
+    let g = new_game()
+    // two Web worlds, one Odoo, one Hardware
+    let layout: [f32; 8] = [0.0, 0.0, 0.0, 3.14, 1.0, 0.9, 3.0, 2.7]
+    reset(mut g, layout, 7)
+    g
+}
+
+/// Drop the probe at a point with a velocity, mid-flight.
+fn throw(mut g: Game, x: f32, z: f32, vx: f32, vz: f32) {
+    launch(mut g)
+    g.ship = Probe { x, z, vx, vz, len: 0.0, minr: 99.0, age: 0, ignore: 0 }
+}
+
+test "starts orbiting a lit Web world" {
+    let g = fresh()
+    assert g.phase == ORBIT
+    assert g.lit == 1
+    assert g.ring[g.host.to_u64()] == 0
+}
+
+test "touching the sun or the edge loses the probe, then respawns at the last world" {
+    let g = fresh()
+    let home = g.host
+    g.combo = 4
+    throw(mut g, 1.3, 0.0, -5.0, 0.0)
+    for _ in 0..10u32 { tick(mut g) }
+    assert g.phase == LOST
+    assert g.combo == 1
+    for _ in 0..LOST_TICKS { tick(mut g) }
+    assert g.phase == ORBIT
+    assert g.host == home
+    throw(mut g, 16.4, 0.0, 30.0, 0.0)
+    tick(mut g)
+    assert g.phase == LOST
+    assert g.losses == 2
+}
+
+test "a new world scores 100 x combo, a lit one nothing" {
+    let g = fresh()
+    g.combo = 3
+    let (wx, wz, _, _) = world(g, 2, g.tick + 1)
+    throw(mut g, wx, wz, 0.1, 0.0)
+    tick(mut g)
+    assert g.phase == ORBIT
+    assert g.host == 2
+    assert g.score == 300
+    assert g.combo == 4
+    let (hx, hz, _, _) = world(g, 0, g.tick + 1)
+    throw(mut g, hx, hz, 0.1, 0.0)
+    tick(mut g)
+    assert g.host == 0
+    assert g.score == 300
+    assert g.combo == 4
+}
+
+test "one pulse per flight" {
+    let g = fresh()
+    let (wx, wz, _, _) = world(g, 2, g.tick)
+    throw(mut g, wx + 3.0, wz, 0.0, 0.0)
+    tap(mut g)
+    assert g.ship.vx < -2.9
+    assert g.pulse == 0
+    let vx = g.ship.vx
+    tap(mut g)
+    assert g.ship.vx == vx
+}
+
+test "garbage dt and empty reset are harmless" {
+    let g = fresh()
+    update(mut g, 0.0f32 / 0.0f32)
+    update(mut g, -1.0)
+    assert g.tick == 0
+    let none: [f32; 0] = []
+    reset(mut g, none, 0)
+    assert g.n == 1
+    assert g.beacon == 1
+}
